@@ -1,60 +1,77 @@
-const { Gio, Gtk } = imports.gi;
+import Adw from 'gi://Adw';
+import Gtk from 'gi://Gtk';
+import Gio from 'gi://Gio';
+import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
-const ExtensionUtils = imports.misc.extensionUtils;
-const settings = ExtensionUtils.getSettings();
+export default class ShellRestarterPreferences extends ExtensionPreferences {
+    fillPreferencesWindow(window) {
+        const settings = this.getSettings();
+        const page = new Adw.PreferencesPage();
 
-const Config = imports.misc.config;
-const [major] = Config.PACKAGE_VERSION.split('.');
-const shellVersion = Number.parseInt(major);
+        // General Settings Group
+        const generalGroup = new Adw.PreferencesGroup({
+            title: 'General',
+        });
 
-function init() {
-}
+        // Show Indicator Switch
+        const showIndicatorRow = new Adw.SwitchRow({
+            title: 'Show reload button',
+            subtitle: 'Display the restart button in the top bar',
+        });
+        settings.bind('show-indicator', showIndicatorRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+        generalGroup.add(showIndicatorRow);
 
-function buildPrefsWidget() {
-    let prefsWidget = new Gtk.Grid({
-        ...{
-            column_spacing: 12,
-            row_spacing: 12,
-            column_homogeneous: true,
-        },
-        ...(shellVersion >= 40 ?
-            {
-                margin_top: 18,
-                margin_bottom: 18,
-                margin_start: 18,
-                margin_end: 18,
-            }
-            :
-            {
-                margin: 18,
-            }
-        ),
-    });
+        // DBus Interface Switch
+        const enableDbusRow = new Adw.SwitchRow({
+            title: 'Enable DBus interface',
+            subtitle: 'Allow triggering restart via DBus/Terminal',
+        });
+        settings.bind('enable-dbus', enableDbusRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+        generalGroup.add(enableDbusRow);
 
-    let label = new Gtk.Label({
-        label: 'Restart message: (may not show on Gnome 40+)',
-        halign: Gtk.Align.START,
-    });
+        page.add(generalGroup);
 
-    let entry = new Gtk.Entry({
-        text: settings.get_string('restart-message'),
-        halign: Gtk.Align.END,
-    });
+        // Command Line Usage Group
+        const commandGroup = new Adw.PreferencesGroup({
+            title: 'Command Line Usage',
+            description: 'The DBus command to trigger a shell restart from the terminal. You can copy this text directly.',
+        });
+        settings.bind('enable-dbus', commandGroup, 'sensitive', Gio.SettingsBindFlags.DEFAULT);
 
-    let defaultButton = new Gtk.Button({
-        label: 'Reset to default',
-    });
+        const commandText = 'gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell/Extensions/ShellRestarter --method org.gnome.Shell.Extensions.ShellRestarter.Restart';
 
-    defaultButton.connect('clicked', () => {
-        settings.set_string('restart-message', 'Restarting...');
-    });
+        const commandRow = new Adw.EntryRow({
+            title: 'DBus Command',
+            text: commandText,
+            editable: false
+        });
 
-    prefsWidget.attach(label, column = 0, row = 0, width = 1, height = 1);
-    prefsWidget.attach(entry, 1, 0, 1, 1);
+        // The user can select and copy the text directly from the EntryRow
+        commandGroup.add(commandRow);
+        page.add(commandGroup);
 
-    prefsWidget.attach(defaultButton, 0, 1, 2, 1);
+        // Message Settings Group
+        const messageGroup = new Adw.PreferencesGroup({
+            title: 'Message',
+            description: 'Customize the message shown before the shell restarts.',
+        });
 
-    settings.bind('restart-message', entry, 'text', Gio.SettingsBindFlags.DEFAULT);
+        const entryRow = new Adw.EntryRow({
+            title: 'Restart message',
+            text: settings.get_string('restart-message'),
+        });
+        settings.bind('restart-message', entryRow, 'text', Gio.SettingsBindFlags.DEFAULT);
 
-    return prefsWidget;
+        const resetButton = new Gtk.Button({ label: 'Reset to default' });
+        if (resetButton.add_css_class) {
+            resetButton.add_css_class('flat');
+        }
+        resetButton.connect('clicked', () => settings.reset('restart-message'));
+        entryRow.add_suffix(resetButton);
+
+        messageGroup.add(entryRow);
+        page.add(messageGroup);
+
+        window.add(page);
+    }
 }
